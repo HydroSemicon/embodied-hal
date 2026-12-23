@@ -12,6 +12,7 @@ import json
 import math
 import threading
 import time
+import uuid
 from collections import deque
 from pathlib import Path
 
@@ -205,6 +206,7 @@ class PoseSampler:
         self.samples = deque(maxlen=max(128, math.ceil(self.target_hz * 2)))
         self.last_error = None
         self.diagnostics = None
+        self.boot_id = uuid.uuid4().hex
         self.reference = None
         self.previous = None
         self.recenter_requested = False
@@ -258,10 +260,25 @@ class PoseSampler:
             error = self.last_error
         return sample, error
 
+    def _read_motion(self):
+        motion = {}
+        for field, attr in (("acceleration_m_s2", "acceleration"),
+                            ("linear_acceleration_m_s2", "linear_acceleration"),
+                            ("gyro_rad_s", "gyro"), ("gravity_m_s2", "gravity")):
+            try:
+                vector = list_or_none(getattr(self.sensor, attr))
+                if vector and len(vector) == 3 and all(map(math.isfinite, vector)):
+                    motion[field] = vector
+            except Exception:
+                # A missing channel must not stop pose acquisition or reuse old data.
+                continue
+        return motion
+
     def _read_diagnostics(self):
         euler = self.sensor.euler
         sys_cal, gyro_cal, accel_cal, mag_cal = self.sensor.calibration_status
         diagnostics = {
+            "unix_s": time.time(),
             "bno_euler_deg": None
             if euler is None or any(value is None for value in euler)
             else {"heading": euler[0], "roll": euler[1], "pitch": euler[2]},
@@ -360,6 +377,8 @@ class PoseSampler:
 
                 sample = {
                     "type": "pose",
+                    "boot_id": self.boot_id,
+                    "motion": self._read_motion(),
                     "seq": seq,
                     "monotonic_s": captured,
                     "unix_s": time.time(),
