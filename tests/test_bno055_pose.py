@@ -24,6 +24,7 @@ class FakeSensor:
 
     euler = (0.0, 0.0, 0.0)
     calibration_status = (0, 1, 2, 3)
+    acceleration = (0.0, 0.0, 9.81)
     gyro = (0.0, 0.0, 0.1)
     linear_acceleration = (0.0, 0.0, 0.0)
     gravity = (0.0, 0.0, 9.81)
@@ -72,6 +73,9 @@ def test_sampler_stream_status_and_recenter(tmp_path):
         sample, error = sampler.wait_next(after_seq=-1, timeout=1.0)
         assert error is None
         assert sample["type"] == "pose"
+        assert sample["boot_id"] == sampler.boot_id
+        assert sample["motion"]["acceleration_m_s2"] == [0, 0, 9.81]
+        assert sample["diagnostics"]["unix_s"] > 0
         assert len(sample["quaternion_rel_wxyz"]) == 4
         assert sample["diagnostics"]["calibration"]["mag"] == 3
 
@@ -170,3 +174,14 @@ def test_quaternion_spike_filter_accepts_sustained_large_motion():
     pose_filter.update(identity)
     assert pose_filter.update(yaw_90) == (identity, True)
     assert pose_filter.update(yaw_90) == (yaw_90, False)
+
+
+def test_motion_does_not_reuse_diagnostics_or_invalid_channels():
+    sensor = FakeSensor()
+    sampler = PoseSampler(sensor)
+    assert sampler._read_motion()["gyro_rad_s"] == [0, 0, 0.1]
+    sensor.gyro = (None, 0, 0)
+    sensor.acceleration = (math.nan, 0, 0)
+    assert sampler._read_motion() == {
+        "gravity_m_s2": [0, 0, 9.81], "linear_acceleration_m_s2": [0, 0, 0]
+    }

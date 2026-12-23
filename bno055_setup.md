@@ -118,3 +118,12 @@ python3 bno055_pose.py --sample-hz 100 --fusion-mode ndof-fmc-off
 ```
 
 スパイク除去が実際の非常に速い動きを抑えてしまう場合は閾値を上げます。無効化は`--spike-threshold-deg 0`です。
+
+
+## Kernel IMU stream
+
+Each /api/stream pose includes boot_id and fresh XYZ vectors under motion:
+acceleration_m_s2 (including gravity), linear_acceleration_m_s2, gravity_m_s2
+and gyro_rad_s. Missing fields indicate invalid reads. diagnostics.unix_s
+dates the slower diagnostics; ignore diagnostics with error. Check actual
+sample_hz under I2C load. Recenter affects only relative orientation.
